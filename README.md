@@ -107,6 +107,7 @@ From a checkout of [startergo/3dfx_opengl_icd](https://github.com/startergo/3dfx
 docker run --rm -v "$(pwd)":/prj vc6-docker bash /opt/vc/build-icd.sh                        # -> build/out/3dfxogl.dll
 docker run --rm -v "$(pwd)":/prj -e EXTRA=/DICD_TRACE vc6-docker bash /opt/vc/build-icd.sh   # trace build
 docker run --rm -v "$(pwd)":/prj vc6-docker bash /opt/vc/build-icd.sh clean
+docker run --rm -v "$(pwd)":/prj vc6-docker bash /opt/vc/build-icd.sh gltest                 # -> build/out/gltest.exe
 ```
 
 `build-icd.sh` runs the repository's `build/makefile.vc6` with NMAKE and the toolchain its README names: VC6 RTM

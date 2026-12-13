@@ -5,6 +5,7 @@
 #   docker run --rm -v "$(pwd)":/prj vc6-docker bash /opt/vc/build-icd.sh                       # build/out/3dfxogl.dll
 #   docker run --rm -v "$(pwd)":/prj -e EXTRA=/DICD_TRACE vc6-docker bash /opt/vc/build-icd.sh  # trace build
 #   docker run --rm -v "$(pwd)":/prj vc6-docker bash /opt/vc/build-icd.sh clean
+#   docker run --rm -v "$(pwd)":/prj vc6-docker bash /opt/vc/build-icd.sh gltest               # build/out/gltest.exe
 # Default target: all. Run clean before switching between the normal and the trace build.
 #
 # The toolchain its README lists, all from this image; nothing is written into the checkout but build/out:
@@ -29,6 +30,11 @@ ARGS="$*"
 [ -n "$ARGS" ] || ARGS=all
 TOOLS='Z:\opt\vc\BIN;Z:\opt\w32sdk\BIN'
 MACROS='TLIB=Z:\tmp\icd-lib TXCC=Z:\opt\vc42\BIN\CL.EXE VC42INC=Z:\opt\vc42\INCLUDE'
+ENV="set PATH=$TOOLS;%PATH%&& set INCLUDE=Z:\\opt\\vc\\INCLUDE&& set LIB=Z:\\opt\\vc\\LIB&& set TMP=C:\\windows\\temp&& set TEMP=C:\\windows\\temp"
 # LINK.EXE writes its temporary files to %TMP%
-mkdir -p "${WINEPREFIX:-$HOME/.wine}/drive_c/windows/temp"
-exec wine cmd /c "set PATH=$TOOLS;%PATH%&& set INCLUDE=Z:\\opt\\vc\\INCLUDE&& set LIB=Z:\\opt\\vc\\LIB&& set TMP=C:\\windows\\temp&& set TEMP=C:\\windows\\temp&& NMAKE /nologo -f makefile.vc6 $MACROS EXTRA=$EXTRA $ARGS"
+mkdir -p "${WINEPREFIX:-$HOME/.wine}/drive_c/windows/temp" out
+# gltest: tests/gltest/gltest.c -> build/out/gltest.exe, with the flags of the repository's tools/gltest_build.sh
+if [ "$ARGS" = gltest ]; then
+  exec wine cmd /c "$ENV&& CL /nologo /W3 /O2 /ML /Feout\\gltest.exe /Foout\\gltest.obj ..\\tests\\gltest\\gltest.c /link /SUBSYSTEM:WINDOWS opengl32.lib gdi32.lib user32.lib"
+fi
+exec wine cmd /c "$ENV&& NMAKE /nologo -f makefile.vc6 $MACROS EXTRA=$EXTRA $ARGS"
