@@ -48,6 +48,78 @@ RUN \
   { mv /opt/vc/INCLUDE/SCRSRV_I.C /opt/vc/INCLUDE/SCARDSRV_I.C 2>/dev/null || true; } && \
   { mv /opt/vc/INCLUDE/SSPSDL_I.C /opt/vc/INCLUDE/SSPSID_I.C 2>/dev/null || true; }
 
+# ----------------------------------------------------------------------------------------------------------------
+# The rest of the toolchain for 3dfx Glide 3 (startergo/3dfx_glide_sourceforge) and the 3dfx OpenGL RE-ICD
+# (startergo/3dfx_opengl_icd). /opt/vc above stays VC6 Enterprise RTM, untouched (the RE-ICD wants exactly that).
+COPY ci-merge.py /opt/vc/ci-merge.py
+
+# /opt/vc-pp: VC6 + Service Pack 5 + Processor Pack (cl 12.00.8804, the SSE/SSE2 inline assembler and intrinsics:
+# Glide's minihwc and cpuid use pminsw). SP5's cabinets add bin/lib/include; the Processor Pack adds c2.dll and ml.exe
+# and its headers, as its vcpp.inf copies them. archive.org item vcpp5.
+ARG SP5_URL=https://archive.org/download/vcpp5/vs6sp5.exe
+ARG SP5_MD5=971e5b1791ee90e6f397ec7fae520ba9
+ARG PP_URL=https://archive.org/download/vcpp5/vcpp5.exe
+ARG PP_MD5=574e04a0bc863e8e1e8e28606da9d12f
+RUN mkdir -p /tmp/sp5 /tmp/pp && cd /tmp/sp5 && \
+  wget -q -O sp5.exe "$SP5_URL" && echo "$SP5_MD5  sp5.exe" | md5sum -c - && \
+  7z x -y sp5.exe 'VS6sp5*.cab' >/dev/null && \
+  for f in VS6sp5*.cab; do ln -s "$f" "Vs${f#VS}"; done && \
+  7z x -y VS6sp51.cab 'vc98/*' >/dev/null && \
+  cp -r /opt/vc /opt/vc-pp && python3 /opt/vc/ci-merge.py vc98 /opt/vc-pp && \
+  cd /tmp/pp && wget -q -O pp.exe "$PP_URL" && echo "$PP_MD5  pp.exe" | md5sum -c - && 7z x -y pp.exe >/dev/null && \
+  cp c2.dll ml.exe ml.err /opt/vc-pp/BIN/ && \
+  cp dvec.h fvec.h ivec.h malloc.h mm3dnow.h mmintrin.h /opt/vc-pp/INCLUDE/ && \
+  cp emmint_1.h /opt/vc-pp/INCLUDE/emmintrin.h && cp xmmint_1.h /opt/vc-pp/INCLUDE/xmmintrin.h && \
+  printf 'set PATH=Z:\\opt\\vc-pp\\BIN;%%PATH%%\r\nset INCLUDE=Z:\\opt\\vc-pp\\INCLUDE\r\nset LIB=Z:\\opt\\vc-pp\\LIB\r\n' \
+    > /opt/vc-pp/setup.bat && \
+  rm -rf /tmp/sp5 /tmp/pp
+
+# /opt/ddk98: the Windows 98 SE DDK's headers (inc\win98: vmm.h, minivdd.h, configmg.h ...). Its cabinet keeps them
+# flat as INC_WIN98_<NAME>. archive.org item win98se_ddk.exe.
+ARG DDK_URL=https://archive.org/download/win98se_ddk.exe/win98se_ddk.exe
+ARG DDK_MD5=acbd703d59d240601c21422386fbf70e
+RUN mkdir -p /tmp/ddk /opt/ddk98/inc/win98 && cd /tmp/ddk && \
+  wget -q -O ddk.exe "$DDK_URL" && echo "$DDK_MD5  ddk.exe" | md5sum -c - && \
+  7z x -y ddk.exe INCS_DDK.CAB >/dev/null && mkdir x && cd x && 7z x -y ../INCS_DDK.CAB >/dev/null && \
+  mkdir -p /opt/ddk98/inc/win98/inc16 && \
+  for f in INC_WIN98_INC16_*; do cp "$f" "/opt/ddk98/inc/win98/inc16/$(echo "${f#INC_WIN98_INC16_}" | tr A-Z a-z)"; done && \
+  for f in INC_WIN98_*; do case $f in INC_WIN98_INC16_*) continue;; esac; \
+    cp "$f" "/opt/ddk98/inc/win98/$(echo "${f#INC_WIN98_}" | tr A-Z a-z)"; done && \
+  test -f /opt/ddk98/inc/win98/minivdd.h && rm -rf /tmp/ddk
+
+# /opt/dx9sdk: DirectX 9.0 SDK headers and libraries (ddraw.h, dxguid.lib ...). archive.org item dx9sdk.
+ARG DX9_URL=https://archive.org/download/dx9sdk/dx9sdk.exe
+ARG DX9_MD5=ca95dc68b0b97439ba74767d3fa34201
+RUN mkdir -p /tmp/dx9 /opt/dx9sdk && cd /tmp/dx9 && \
+  wget -q -O dx9.exe "$DX9_URL" && echo "$DX9_MD5  dx9.exe" | md5sum -c - && \
+  7z x -y dx9.exe 'Include/*' 'Lib/*' >/dev/null && mv Include Lib /opt/dx9sdk/ && rm -rf /tmp/dx9
+
+# /opt/dx6sdk/LIB/DXGUID.LIB: the RE-ICD links the DirectX 6.0 one (6.1 and 7 hold other GUID sets). archive.org
+# serves the one file out of the SDK's ISO (item dx-6-sdk).
+ARG DX6_GUID_URL=https://archive.org/download/dx-6-sdk/Dx6SDK.iso/LIB%2FDXGUID.LIB
+ARG DX6_GUID_MD5=b2ece0612ebc56c3dba83c169c5a033d
+RUN mkdir -p /opt/dx6sdk/LIB && cd /opt/dx6sdk/LIB && \
+  wget -q -O DXGUID.LIB "$DX6_GUID_URL" && echo "$DX6_GUID_MD5  DXGUID.LIB" | md5sum -c -
+
+# /opt/nasm: NASM 0.98.38 for Win32 (Glide's README: nasm 0.98.38, Sep 12 2003), as nasm.exe.
+# /opt/make: GnuWin32 GNU make 3.81 and its DLLs. Glide's Makefile.win32 runs the tools it builds (fxgasm.exe ...),
+# so make runs under Wine as well.
+ARG NASM_URL=https://downloads.sourceforge.net/project/nasm/Win32%20binaries/0.98.38/nasm-0.98.38-win32.zip
+ARG NASM_MD5=ca357adaeaf90ea8f4b174ec1964b74e
+ARG MAKE_URL=https://downloads.sourceforge.net/project/gnuwin32/make/3.81/make-3.81-bin.zip
+ARG MAKE_MD5=3521948bc27a31d1ade0dcb23be16d49
+ARG MAKEDEP_URL=https://downloads.sourceforge.net/project/gnuwin32/make/3.81/make-3.81-dep.zip
+ARG MAKEDEP_MD5=2edb5b27ab0818b727fb43494dc40a5f
+RUN mkdir -p /tmp/t /opt/nasm /opt/make && cd /tmp/t && \
+  wget -q -O nasm.zip "$NASM_URL" && echo "$NASM_MD5  nasm.zip" | md5sum -c - && \
+  wget -q -O make.zip "$MAKE_URL" && echo "$MAKE_MD5  make.zip" | md5sum -c - && \
+  wget -q -O makedep.zip "$MAKEDEP_URL" && echo "$MAKEDEP_MD5  makedep.zip" | md5sum -c - && \
+  7z x -y nasm.zip >/dev/null && cp nasmw.exe /opt/nasm/nasm.exe && cp ndisasmw.exe /opt/nasm/ndisasm.exe && \
+  7z x -y make.zip >/dev/null && 7z x -y makedep.zip >/dev/null && \
+  cp bin/make.exe bin/libiconv2.dll bin/libintl3.dll /opt/make/ && rm -rf /tmp/t
+
+COPY build-glide.sh /opt/vc/build-glide.sh
+
 RUN wine winver
 
 COPY setup.bat /opt/vc/setup.bat

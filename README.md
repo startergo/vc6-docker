@@ -66,6 +66,36 @@ docker run --rm -v "$(pwd)":/prj vc6-docker \
 Check that you have the optimizing compiler: the first line `cl` prints is
 `Microsoft (R) 32-bit C/C++ Optimizing Compiler Version 12.00.8168 for 80x86`.
 
+## The other tools in the image
+
+Beside `/opt/vc` (Enterprise RTM, untouched), for building 3dfx Glide 3 and the 3dfx OpenGL ICD:
+
+| Path | What | From (archive.org item unless noted; all MD5-checked) |
+|---|---|---|
+| `/opt/vc-pp` | VC6 + Service Pack 5 + Processor Pack: `cl` 12.00.8804, the SSE/SSE2 inline assembler and intrinsics (`xmmintrin.h`, `emmintrin.h`); `setup.bat` sets PATH/INCLUDE/LIB to it | `vcpp5` (`vs6sp5.exe`, `vcpp5.exe`) |
+| `/opt/ddk98/inc/win98` | Windows 98 SE DDK headers (`vmm.h`, `minivdd.h`, `configmg.h` ...) | `win98se_ddk.exe` |
+| `/opt/dx9sdk` | DirectX 9.0 SDK `Include` and `Lib` | `dx9sdk` |
+| `/opt/dx6sdk/LIB/DXGUID.LIB` | DirectX 6.0 SDK's `DXGUID.LIB` (6.1 and 7 hold other GUID sets) | `dx-6-sdk` |
+| `/opt/nasm` | NASM 0.98.38 for Win32, as `nasm.exe` | sourceforge.net/projects/nasm |
+| `/opt/make` | GnuWin32 GNU make 3.81 | sourceforge.net/projects/gnuwin32 |
+
+`ci-merge.py` lays Service Pack 5's files over the VC6 tree matching names without regard to case, as Windows does.
+
+### Building Glide 3
+
+From a checkout of [startergo/3dfx_glide_sourceforge](https://github.com/startergo/3dfx_glide_sourceforge):
+
+```bash
+docker run --rm -v "$(pwd)":/prj vc6-docker bash /opt/vc/build-glide.sh
+# -> glide3x/h5/lib/glide3x.dll (Napalm: Voodoo4/5)
+```
+
+`build-glide.sh` runs the repository's own `Makefile.win32` with GNU make under Wine (the build runs the tools it
+compiles, `fxgasm.exe` and the like) with the Processor Pack compiler, NASM, the DirectX 9 SDK, VC6's and the
+Windows 98 DDK's headers. Without arguments it builds what the repository's README builds:
+`FX_GLIDE_HW=h5 USE_X86=1 USE_3DNOW=1 USE_MMX=1 USE_SSE=1 USE_SSE2=1 TEXUS2=1`; arguments replace these (e.g.
+`realclean`). The result is version 3.10.00.40409 with the same 114 exports as the Glide in 3dfx Wide driver v1.6.
+
 ### Getting the includes
 
 When working with your editor of choice (like VS Code) you may need to configure the include path for the
