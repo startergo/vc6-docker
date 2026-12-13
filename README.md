@@ -74,8 +74,11 @@ Beside `/opt/vc` (Enterprise RTM, untouched), for building 3dfx Glide 3 and the 
 |---|---|---|
 | `/opt/vc-pp` | VC6 + Service Pack 5 + Processor Pack: `cl` 12.00.8804, the SSE/SSE2 inline assembler and intrinsics (`xmmintrin.h`, `emmintrin.h`); `setup.bat` sets PATH/INCLUDE/LIB to it | `vcpp5` (`vs6sp5.exe`, `vcpp5.exe`) |
 | `/opt/ddk98/inc/win98` | Windows 98 SE DDK headers (`vmm.h`, `minivdd.h`, `configmg.h` ...) | `win98se_ddk.exe` |
+| `/opt/ddk98/lib/i386/free/MSVCRT.LIB` | Windows 98 SE DDK's `MSVCRT.LIB` | `win98se_ddk.exe` |
 | `/opt/dx9sdk` | DirectX 9.0 SDK `Include` and `Lib` | `dx9sdk` |
 | `/opt/dx6sdk/LIB/DXGUID.LIB` | DirectX 6.0 SDK's `DXGUID.LIB` (6.1 and 7 hold other GUID sets) | `dx-6-sdk` |
+| `/opt/vc42` | Visual C++ 4.2 `BIN` (`cl` 10.20.6166) and `INCLUDE` | `compiler-microsoft-visual-c-cl-4.2-win32` |
+| `/opt/w32sdk` | Win32 SDK, August 1996: `BIN/RC.EXE` 4.00 and the x86 `KERNEL32`, `USER32`, `GDI32`, `ADVAPI32.LIB` (expanded from the CD's `.LI_` files by `szdd.py`) | `msdn-disc9-august-1996-0896-partno-92908` (single files out of the ISO) |
 | `/opt/nasm` | NASM 0.98.38 for Win32, as `nasm.exe` | sourceforge.net/projects/nasm |
 | `/opt/make` | GnuWin32 GNU make 3.81 | sourceforge.net/projects/gnuwin32 |
 
@@ -95,6 +98,24 @@ compiles, `fxgasm.exe` and the like) with the Processor Pack compiler, NASM, the
 Windows 98 DDK's headers. Without arguments it builds what the repository's README builds:
 `FX_GLIDE_HW=h5 USE_X86=1 USE_3DNOW=1 USE_MMX=1 USE_SSE=1 USE_SSE2=1 TEXUS2=1`; arguments replace these (e.g.
 `realclean`). The result is version 3.10.00.40409 with the same 114 exports as the Glide in 3dfx Wide driver v1.6.
+
+### Building the 3dfx OpenGL ICD
+
+From a checkout of [startergo/3dfx_opengl_icd](https://github.com/startergo/3dfx_opengl_icd):
+
+```bash
+docker run --rm -v "$(pwd)":/prj vc6-docker bash /opt/vc/build-icd.sh                        # -> build/out/3dfxogl.dll
+docker run --rm -v "$(pwd)":/prj -e EXTRA=/DICD_TRACE vc6-docker bash /opt/vc/build-icd.sh   # trace build
+docker run --rm -v "$(pwd)":/prj vc6-docker bash /opt/vc/build-icd.sh clean
+```
+
+`build-icd.sh` runs the repository's `build/makefile.vc6` with NMAKE and the toolchain its README names: VC6 RTM
+(`/opt/vc`) for the ICD, VC 4.2 for Texus, VC6's headers, RC 4.00 and the import libraries from the Win32 SDK of
+August 1996, `MSVCRT.LIB` from the Windows 98 DDK, `DDRAW.LIB` from VC6 and `DXGUID.LIB` from the DirectX 6.0 SDK.
+It hands NMAKE the libraries and the VC 4.2 compiler as `TLIB`, `TXCC` and `VC42INC`, so nothing goes into the
+checkout but `build/out`. Built from the commit of the 3dfx Wide driver v1.6 release, the DLL has the release's size,
+sections and imports (hints included); 33 bytes differ: time stamps, checksum, the Rich header's key, and the order
+of two loads in one function.
 
 ### Getting the includes
 

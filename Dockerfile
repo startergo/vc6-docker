@@ -74,13 +74,19 @@ RUN mkdir -p /tmp/sp5 /tmp/pp && cd /tmp/sp5 && \
     > /opt/vc-pp/setup.bat && \
   rm -rf /tmp/sp5 /tmp/pp
 
-# /opt/ddk98: the Windows 98 SE DDK's headers (inc\win98: vmm.h, minivdd.h, configmg.h ...). Its cabinet keeps them
-# flat as INC_WIN98_<NAME>. archive.org item win98se_ddk.exe.
+# /opt/ddk98: the Windows 98 SE DDK's headers (inc\win98: vmm.h, minivdd.h, configmg.h ...) and lib\i386\free\MSVCRT.LIB
+# (the RE-ICD links it). Its cabinets keep them flat as INC_WIN98_<NAME> and LIB_I386_FREE_<NAME>.
+# archive.org item win98se_ddk.exe.
 ARG DDK_URL=https://archive.org/download/win98se_ddk.exe/win98se_ddk.exe
 ARG DDK_MD5=acbd703d59d240601c21422386fbf70e
-RUN mkdir -p /tmp/ddk /opt/ddk98/inc/win98 && cd /tmp/ddk && \
+ARG DDK_MSVCRT_MD5=65e0963c944749993d1a0afeb61409a7
+RUN mkdir -p /tmp/ddk /opt/ddk98/inc/win98 /opt/ddk98/lib/i386/free && cd /tmp/ddk && \
   wget -q -O ddk.exe "$DDK_URL" && echo "$DDK_MD5  ddk.exe" | md5sum -c - && \
-  7z x -y ddk.exe INCS_DDK.CAB >/dev/null && mkdir x && cd x && 7z x -y ../INCS_DDK.CAB >/dev/null && \
+  7z x -y ddk.exe INCS_DDK.CAB LIBS_DDK.CAB >/dev/null && \
+  7z x -y LIBS_DDK.CAB LIB_I386_FREE_MSVCRT.LIB >/dev/null && \
+  echo "$DDK_MSVCRT_MD5  LIB_I386_FREE_MSVCRT.LIB" | md5sum -c - && \
+  cp LIB_I386_FREE_MSVCRT.LIB /opt/ddk98/lib/i386/free/MSVCRT.LIB && \
+  mkdir x && cd x && 7z x -y ../INCS_DDK.CAB >/dev/null && \
   mkdir -p /opt/ddk98/inc/win98/inc16 && \
   for f in INC_WIN98_INC16_*; do cp "$f" "/opt/ddk98/inc/win98/inc16/$(echo "${f#INC_WIN98_INC16_}" | tr A-Z a-z)"; done && \
   for f in INC_WIN98_*; do case $f in INC_WIN98_INC16_*) continue;; esac; \
@@ -101,6 +107,28 @@ ARG DX6_GUID_MD5=b2ece0612ebc56c3dba83c169c5a033d
 RUN mkdir -p /opt/dx6sdk/LIB && cd /opt/dx6sdk/LIB && \
   wget -q -O DXGUID.LIB "$DX6_GUID_URL" && echo "$DX6_GUID_MD5  DXGUID.LIB" | md5sum -c -
 
+# /opt/vc42: Visual C++ 4.2's BIN and INCLUDE (CL 10.20.6166); the RE-ICD compiles Texus with it, as 3dfx did.
+# archive.org item compiler-microsoft-visual-c-cl-4.2-win32 (a copy of github.com/itsmattkc/MSVC420).
+ARG VC42_URL=https://archive.org/download/compiler-microsoft-visual-c-cl-4.2-win32/df2c13aad74c094988c6c7e784234c2e778a0e91.zip
+ARG VC42_MD5=7533688e3d198d65cc2959ea1b73d2ce
+RUN mkdir -p /tmp/vc42 /opt/vc42 && cd /tmp/vc42 && \
+  wget -q -O vc42.zip "$VC42_URL" && echo "$VC42_MD5  vc42.zip" | md5sum -c - && \
+  7z x -y vc42.zip >/dev/null && mv MSVC420-*/bin /opt/vc42/BIN && mv MSVC420-*/include /opt/vc42/INCLUDE && \
+  test -f /opt/vc42/BIN/CL.EXE && rm -rf /tmp/vc42
+
+# /opt/w32sdk: from the Win32 SDK of August 1996 (MSDN Disc 9, 0896 Part No. 92908; archive.org item
+# msdn-disc9-august-1996-0896-partno-92908), which archive.org serves file by file out of the ISO: RC.EXE 4.00 and
+# the x86 KERNEL32/USER32/GDI32/ADVAPI32.LIB the RE-ICD links (stored COMPRESS.EXE-packed as .LI_; szdd.py expands).
+ARG W32SDK_URL=https://archive.org/download/msdn-disc9-august-1996-0896-partno-92908/1_WIN32SDK.iso
+COPY szdd.py /opt/vc/szdd.py
+RUN mkdir -p /opt/w32sdk/BIN /opt/w32sdk/LIB && cd /opt/w32sdk && \
+  for f in RC.EXE RCDLL.DLL; do wget -q -O BIN/$f "$W32SDK_URL/MSTOOLS%2FBIN%2FI386%2F$f"; done && \
+  for n in KERNEL32 USER32 GDI32 ADVAPI32; do wget -q -O LIB/$n.LI_ "$W32SDK_URL/MSTOOLS%2FLIB%2FI386%2F$n.LI_" && \
+    python3 /opt/vc/szdd.py LIB/$n.LI_ LIB/$n.LIB && rm LIB/$n.LI_; done && \
+  printf '%s\n' '8f90ed2ae5c2d9e2ddedc227ddd7a685  BIN/RC.EXE' '69f38e8e3e63c011188d5b157d59b558  BIN/RCDLL.DLL' \
+    '69bbe33eaf86c6dacd1980eb24b8de24  LIB/KERNEL32.LIB' '074936d2da4d0cc00e064ad864418552  LIB/USER32.LIB' \
+    '8666d4e171b9919342190a8c11a55311  LIB/GDI32.LIB' 'f0fc7363bf2a09bfec5a9ebea5503de4  LIB/ADVAPI32.LIB' | md5sum -c -
+
 # /opt/nasm: NASM 0.98.38 for Win32 (Glide's README: nasm 0.98.38, Sep 12 2003), as nasm.exe.
 # /opt/make: GnuWin32 GNU make 3.81 and its DLLs. Glide's Makefile.win32 runs the tools it builds (fxgasm.exe ...),
 # so make runs under Wine as well.
@@ -119,6 +147,7 @@ RUN mkdir -p /tmp/t /opt/nasm /opt/make && cd /tmp/t && \
   cp bin/make.exe bin/libiconv2.dll bin/libintl3.dll /opt/make/ && rm -rf /tmp/t
 
 COPY build-glide.sh /opt/vc/build-glide.sh
+COPY build-icd.sh /opt/vc/build-icd.sh
 
 RUN wine winver
 
